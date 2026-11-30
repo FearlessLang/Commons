@@ -64,7 +64,7 @@ public final class LinuxAssociations{
     }
   }
   static void reconcile(String identity, String name, Predicate<String> belongsToFamily, Path command,
-      List<Icon> extensions, List<String> existing, List<String> takenOver, List<WindowIcon> windows, Path programPng, Consumer<Path> replaced,
+      List<Icon> extensions, List<String> existing, List<String> takenOver, Path programPng, Consumer<Path> replaced,
       Function<Map<String,String>,RuntimeException> notTaken,
       Function<String,RuntimeException> notWritable,
       Function<String,RuntimeException> halfDone){
@@ -80,7 +80,7 @@ public final class LinuxAssociations{
     var refused= Stream.concat(unwritable, targets).map(Path::toString).toList();
     if (!refused.isEmpty()){ throw notWritable.apply(Join.of(refused, "", "\n", "")); }
     chosen.forEach(f -> Fs.ofV(() -> Files.writeString(f, Join.of(lines(f).stream().filter(l -> !keyed(l, types)), "", "\n", "\n", ""))));
-    var wanted= extensions.isEmpty() ? Map.<Path,byte[]>of() : wanted(identity, name, command, extensions, windows, programPng, globs(belongsToFamily));
+    var wanted= extensions.isEmpty() ? Map.<Path,byte[]>of() : wanted(identity, name, command, extensions, programPng, globs(belongsToFamily));
     if (same(existing, identity, owned(identity::equals), wanted)){ if (!wanted.isEmpty()){ rebuild(List.of(), halfDone); } return; }
     existing.forEach(s -> commandOf(s).filter(c -> !c.equals(command)).ifPresent(replaced));
     var gone= owned(Push.of(existing, identity)::contains);
@@ -182,16 +182,12 @@ public final class LinuxAssociations{
   static boolean writableForCreation(Path dir){
     return Stream.iterate(dir, Objects::nonNull, Path::getParent).filter(Files::exists).findFirst().filter(Files::isWritable).isPresent();
   }
-  private static Map<Path,byte[]> wanted(String identity, String name, Path command, List<Icon> extensions, List<WindowIcon> windows, Path programPng, List<Glob> globs){
+  private static Map<Path,byte[]> wanted(String identity, String name, Path command, List<Icon> extensions, Path programPng, List<Glob> globs){
     var res= new LinkedHashMap<Path,byte[]>();
     var body= new StringBuilder();
     var names= new HashMap<Path,String>();
     for (var icon : extensions){
       body.append(mimeType(icon.extension(), names.computeIfAbsent(icon.png(), p -> icon(res, identity, p)), globs));
-    }
-    for (var w : windows){
-      var entry= windowEntry(iconDir("mimetypes").resolve(names.computeIfAbsent(w.png(), p -> icon(res, identity, p))+".png").toString(), command.toString(), w);
-      res.put(home("applications").resolve(identity+"-"+hash(utf8(w.windowClass()))+".desktop"), utf8(entry));
     }
     var types= extensions.stream().map(i -> typeOf(i.extension())).toList();
     res.put(home("applications").resolve(identity+".desktop"), utf8(desktopEntry(identity, name, command.toString(), windowClass(System.getProperty("sun.java.command")), types)));
@@ -242,18 +238,6 @@ StartupWMClass=%s
 Terminal=false
 MimeType=%s;
 """.formatted(name, execArg(command), command.replace("\\", "\\\\"), identity, windowClass, Join.of(types, "", ";", ""));
-  }
-  private static String windowEntry(String icon, String command, WindowIcon w){
-    return """
-[Desktop Entry]
-Type=Application
-Name=%s
-Exec=env LC_ALL=C.UTF-8 %s %s
-Icon=%s
-StartupWMClass=%s
-NoDisplay=true
-Terminal=false
-""".formatted(w.name(), execArg(command), execArg(w.target().toString()), icon, w.windowClass());
   }
   private static String execArg(String s){
     return ("\""+s.replaceAll("[\"`$\\\\]", "\\\\$0")+"\"").replace("%", "%%").replace("\\", "\\\\");
