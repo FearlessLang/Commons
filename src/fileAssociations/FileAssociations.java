@@ -31,8 +31,6 @@ import utils.Join;
  * - extensions: a list of (file extension, file icon) pairs. May be empty.
  * - taken: the extensions of extensions that identity may take from a program for which
  * belongsToFamily does not hold. May be empty.
- * - windows: a list of (window class, name, target, icon) entries. May be empty.
- * [Linux only] Windows and macOS ignore it.
  * - programPng: one icon, independent of extensions.
  * [Linux and macOS only] Windows uses the icon inside command.
  * - replaced: applied in step 5 to the command of every identity found in step 1 whose
@@ -154,8 +152,8 @@ import utils.Join;
  * declares exactly extensions (same extensions, same per-extension icons), the same
  * command, the same name, and the same program icon, step 6 is skipped: no registry key and no file
  * of a setup changes. [Linux only] It also requires the same system types for
- * every extension, the same windows, and that no icon file of identity is left beyond
- * those of extensions and windows. [macOS only] It also requires the same declared type
+ * every extension, and that no icon file of identity is left beyond
+ * those of extensions. [macOS only] It also requires the same declared type
  * for every extension. [Windows only] It also requires that the default value
  * of Classes\(extension) names the ProgId of identity for every extension, and that no ProgId
  * of the family is left that no identity of step 1 declares.
@@ -191,13 +189,6 @@ import utils.Join;
  * hash).png, and the program icon is apps/(identity).png there. Every file named
  * (identity)-(hex hash).png in mimetypes belongs to identity: deleting identity in
  * full, as step 5 and eradicateAll do, and recreating it delete those not wanted.
- * [Linux only] Each window is a .desktop file (identity)-(hex hash of the window
- * class).desktop with NoDisplay=true: the name of the window as its name, command
- * followed by the target of the window as its command, the absolute path of the icon
- * file of the window in mimetypes as its icon, and the window class as its
- * StartupWMClass. GNOME and COSMIC show that icon for every window whose WM_CLASS is
- * the window class; they do not find an icon named by its theme name in
- * $XDG_DATA_HOME/icons.
  * [macOS only] An extension with no declared type gets the type (identity followed by the
  * extension, with "-" for every "_" and in lower case): the helper bundle exports that
  * type and opens that type with the rank Owner. For an extension with a declared type, the helper bundle
@@ -238,16 +229,16 @@ import utils.Join;
 public final class FileAssociations{
   public static Path lockFolder= Fs.isWindows() ? Path.of(System.getenv("LOCALAPPDATA")) : Fs.isLinux() ? LinuxAssociations.dataHome() : MacAssociations.home.getParent();
   public static void reconcile(String identity, String name, Predicate<String> belongsToFamily, Path command,
-      List<Icon> extensions, List<String> taken, List<WindowIcon> windows, Path programPng, Consumer<Path> replaced,
+      List<Icon> extensions, List<String> taken, Path programPng, Consumer<Path> replaced,
       Function<String,RuntimeException> ambiguous,
       Function<Map<String,String>,RuntimeException> notOurs,
       Function<Map<String,String>,RuntimeException> notTaken,
       Function<String,RuntimeException> notWritable,
       Function<String,RuntimeException> halfDone){
-    locked(() -> _reconcile(identity, name, belongsToFamily, command, extensions, taken, windows, programPng, replaced, ambiguous, notOurs, notTaken, notWritable, halfDone));
+    locked(() -> _reconcile(identity, name, belongsToFamily, command, extensions, taken, programPng, replaced, ambiguous, notOurs, notTaken, notWritable, halfDone));
   }
   private static void _reconcile(String identity, String name, Predicate<String> belongsToFamily, Path command,
-      List<Icon> extensions, List<String> taken, List<WindowIcon> windows, Path programPng, Consumer<Path> replaced,
+      List<Icon> extensions, List<String> taken, Path programPng, Consumer<Path> replaced,
       Function<String,RuntimeException> ambiguous,
       Function<Map<String,String>,RuntimeException> notOurs,
       Function<Map<String,String>,RuntimeException> notTaken,
@@ -264,7 +255,7 @@ public final class FileAssociations{
     if (!foreign.isEmpty()){ throw notOurs.apply(Collections.unmodifiableMap(foreign)); }
     var takenOver= names.stream().filter(e -> taken.contains(e) || !holders.getOrDefault(e, identity).equals(identity)).toList();
     if (Fs.isWindows()){ WindowsAssociations.reconcile(identity, name, belongsToFamily, command, extensions, existing, takenOver, replaced, notTaken, notWritable, halfDone); return; }
-    if (Fs.isLinux()){ LinuxAssociations.reconcile(identity, name, belongsToFamily, command, extensions, existing, takenOver, windows, programPng, replaced, notTaken, notWritable, halfDone); return; }
+    if (Fs.isLinux()){ LinuxAssociations.reconcile(identity, name, belongsToFamily, command, extensions, existing, takenOver, programPng, replaced, notTaken, notWritable, halfDone); return; }
     MacAssociations.reconcile(identity, name, command, extensions, existing, takenOver, programPng, replaced, notTaken, notWritable, halfDone);
   }
   public static List<String> identities(Predicate<String> belongsToFamily){
