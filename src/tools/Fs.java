@@ -225,9 +225,17 @@ public final class Fs{
       +"\nOutput:\n<<<\n"+out+"\n>>>");
   }
   //Platform primitives do what their specification says: /run/systemd/system exists exactly when systemd is the init, and then the user session has a systemd user manager.
-  private static final List<String> ownScope= isLinux() && Files.isDirectory(Path.of("/run/systemd/system")) ? List.of("systemd-run", "--user", "--scope", "--quiet", "--collect", "--") : List.of();
+  //systemd-run from version 254 can replace ${NAME} and $NAME in the arguments of the command, and newer versions do so unless told not to; older versions never replace and do not know the option.
+  private static final class OwnScope{
+    static final List<String> prefix= isLinux() && Files.isDirectory(Path.of("/run/systemd/system")) ? of() : List.of();
+    private static List<String> of(){
+      var version= new String(Fs.of(() -> new ProcessBuilder("systemd-run", "--version").start().getInputStream().readAllBytes()), StandardCharsets.UTF_8);
+      var literal= Integer.parseInt(version.split("[^0-9]+")[1]) < 254 ? List.of("--") : List.of("--expand-environment=no", "--");
+      return Push.<String>of(List.of("systemd-run", "--user", "--scope", "--quiet", "--collect"), literal);
+    }
+  }
   public static ProcessBuilder processBuilder(List<String> cmd){
-    var pb= new ProcessBuilder(Push.of(ownScope, cmd));
+    var pb= new ProcessBuilder(Push.of(OwnScope.prefix, cmd));
     //The launcher marks the process it starts with _JPACKAGE_ variables; a launcher started by
     //that process inherits them, takes itself for that process, and ends with 1.
     pb.environment().keySet().removeIf(k -> k.startsWith("_JPACKAGE_"));
