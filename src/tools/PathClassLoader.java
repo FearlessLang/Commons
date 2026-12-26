@@ -79,7 +79,9 @@ public final class PathClassLoader extends ClassLoader{
   @Override protected Class<?> findClass(String name) throws ClassNotFoundException{
     var file= find(name.replace('.', '/')+".class").orElseThrow(() -> new ClassNotFoundException(name));
     var bytes= Fs.of(() -> Files.readAllBytes(file));
-    return defineClass(name, bytes, 0, bytes.length);
+    var res= defineClass(name, bytes, 0, bytes.length);
+    if (find(name.replace('.', '/')+"$_Instance.class").isPresent()){ loadClass(name+"$_Instance"); }
+    return res;
   }
   @Override protected URL findResource(String name){ return find(name).map(PathClassLoader::url).orElse(null); }
   @Override protected Enumeration<URL> findResources(String name){
