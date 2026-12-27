@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.CopyOption;
 import java.nio.file.FileStore;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
@@ -88,7 +89,7 @@ public final class Fs{
   }
   private static boolean isMountPoint(Path p){
     var parent= p.toAbsolutePath().getParent();
-    if (parent == null){ return false; }
+    if (parent == null || p.getFileSystem() != FileSystems.getDefault()){ return false; }
     if (isMac()){ return !of(() -> Files.getFileStore(p)).equals(of(() -> Files.getFileStore(parent))); }
     var real= of(parent::toRealPath).resolve(p.getFileName());
     return mountInfo().anyMatch(f -> mountPath(f[4]).equals(real));
@@ -305,6 +306,6 @@ public final class Fs{
       .toList();
     Require.check(duplicates.isEmpty(), "Expected distinct file names to flatten "+from+" into "+to+", found:\n"+duplicates);
     ensureDir(to);
-    files.forEach(src -> ofV(() -> Files.copy(src, noLink(to.resolve(src.getFileName())), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)));
+    files.forEach(src -> ofV(() -> Files.copy(src, noLink(to.resolve(src.getFileName().toString())), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)));
   }
 }
