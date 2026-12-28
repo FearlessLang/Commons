@@ -8,17 +8,14 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
-import java.util.jar.Attributes;
-import java.util.jar.JarEntry;
-import java.util.jar.JarOutputStream;
-import java.util.jar.Manifest;
 import java.util.stream.Collectors;
 
 import javax.tools.StandardLocation;
@@ -45,23 +42,26 @@ public final class JavacTool{
   // <dest>/<name>/lib/app/mods). We don't choose this name, jpackage does
   public static final String deployedModsDirName= "mods";
   public static final List<String> javacArgs= List.of("-encoding", "UTF-8", "-Xlint:all,-auxiliaryclass,-missing-explicit-ctor", "-Werror");
+  /// javac writes the classes in the jar: the name of a class can be longer than the name of a file.
   /// javac takes the sources, the class path and the output as Paths, and the jar is written through a
   /// Path: a project compiles also in a folder whose name is not text in the file name encoding.
   /// javac reads the manifest of every jar file on its class path through java.io.File, whose name is
   /// text; the root of a zip file system on the jar is a folder, and javac reads a folder through Paths.
   /// The annotation processors would be loaded from the class path through java.io.File: they have
   /// an empty path of their own.
-  public static String compileTree(Path srcRoot, Path classesDir, Runnable postProcess, Path jarPath, List<Path> extraClasspathDirs) throws IOException{
+  public static String compileTree(Path srcRoot, Consumer<Path> postProcess, Path jarPath, List<Path> extraClasspathDirs) throws IOException{
     var srcs= javaSourcesUnder(srcRoot);
     Fs.deleteIfExists(jarPath);
     Require.check(!srcs.isEmpty(), "Expected .java files under "+srcRoot);
     var jars= new ArrayList<FileSystem>();
     try{
       for (var j : JavaTool.jars(Push.of(jarPath.getParent(), extraClasspathDirs))){ jars.add(FileSystems.newFileSystem(j)); }
-      var out= javac(srcs, classesDir, jars.stream().map(fs -> fs.getPath("/")).toList());
-      postProcess.run();
-      writeJar(classesDir, jarPath);
-      return out;
+      try (var jar= FileSystems.newFileSystem(jarPath, Map.of("create", "true"))){
+        var classes= jar.getPath("/");
+        var out= javac(srcs, classes, jars.stream().map(fs -> fs.getPath("/")).toList());
+        postProcess.accept(classes);
+        return out;
+      }
     }
     finally{ for (var fs : jars){ fs.close(); } }
   }
@@ -76,20 +76,6 @@ public final class JavacTool{
       Fs.checkTool("javac", ok ? 0 : 1, srcs.stream().map(Path::toString).toList(), out.toString());
     }
     return out.toString();
-  }
-  private static void writeJar(Path classesDir, Path jarFile) throws IOException{
-    var manifest= new Manifest();
-    manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
-    var entries= Fs.walk(classesDir, s -> s.filter(p -> !p.equals(classesDir)).sorted(Comparator.comparing(p -> entryName(classesDir, p))).toList());
-    try (var jar= new JarOutputStream(Files.newOutputStream(jarFile), manifest)){
-      for (var e : entries){ writeEntry(jar, entryName(classesDir, e), e); }
-    }
-  }
-  private static String entryName(Path root, Path p){ return root.relativize(p).toString().replace(p.getFileSystem().getSeparator(), "/")+(Files.isDirectory(p) ? "/" : ""); }
-  private static void writeEntry(JarOutputStream jar, String name, Path p) throws IOException{
-    jar.putNextEntry(new JarEntry(name));
-    if (!name.endsWith("/")){ Files.copy(p, jar); }
-    jar.closeEntry();
   }
   static List<Path> javaSourcesUnder(Path root){
     return Fs.walk(root, s -> s
