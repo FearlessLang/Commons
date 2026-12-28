@@ -64,10 +64,10 @@ public final class PathClassLoader extends ClassLoader{
     try{ return Path.of(PathClassLoader.class.getProtectionDomain().getCodeSource().getLocation().toURI()); }
     catch (URISyntaxException e){ throw Bug.of(e); }
   }
+  public static ClassLoader of(List<Path> dirs){ return new PathClassLoader(JavaTool.jars(dirs).stream().map(PathClassLoader::root).toList()); }
   public static void main(String[] args) throws Throwable{
     var dirs= System.getProperties().stringPropertyNames().stream().filter(k -> k.startsWith(codeKey)).map(k -> pathOf(System.getProperty(k))).toList();
-    var jars= JavaTool.jars(dirs).stream().map(PathClassLoader::root).toList();
-    var loader= new PathClassLoader(jars);
+    var loader= of(dirs);
     Thread.currentThread().setContextClassLoader(loader);
     var main= MethodHandles.publicLookup().findStatic(loader.loadClass(args[0]), "main", MethodType.methodType(void.class, String[].class));
     main.invokeExact(Arrays.copyOfRange(args, 1, args.length));
