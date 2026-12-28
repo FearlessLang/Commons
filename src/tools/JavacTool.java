@@ -97,12 +97,7 @@ public final class JavacTool{
   private static String abs(Path p){ return p.toAbsolutePath().normalize().toString(); }
   private static String argToken(String s){ return "\""+s.replace("\\", "\\\\").replace("\"", "\\\"")+"\""; }
   public static Path reqAppDir(Supplier<RuntimeException> onMissing){
-    var launcher= System.getProperty(launcherKey);
-    var appDir= System.getProperty(appDirKey);
-    if (launcher==null || appDir==null){ throw onMissing.get(); }
-    var res= Path.of(appDir);
-    if (!res.isAbsolute()){ throw onMissing.get(); }
-    return res;
+    return Path.of(Optional.ofNullable(System.getProperty(appDirKey)).orElseThrow(onMissing));
   }
   public static String reqVersionId(Supplier<RuntimeException> onMissing){
     var versionId= System.getProperty(versionIdKey);
@@ -111,13 +106,6 @@ public final class JavacTool{
   }
   public static String dataDirNameFor(String versionId){ return "fearless"+versionId; }
   public static final String managedName= "fearlessManaged";
-  public static Optional<Path> managerFolderOf(Path launcher){
-    for (var dir= launcher.getParent(); dir != null && dir.getFileName() != null; dir = dir.getParent()){
-      var name= dir.getFileName().toString();
-      if (name.startsWith(managedName)){ return Optional.of(dir.resolveSibling(dataDirNameFor(name.substring(managedName.length()).replaceFirst("\\.app$", "")))); }
-    }
-    return Optional.empty();
-  }
   public static void jpackage(Path dest, Path packaging, String appName, String versionId, String moduleMain, Path appContent){
     var slash= moduleMain.indexOf('/');
     Require.check(slash > 0, "Expected moduleMain of the form Module/pkg.Main: "+moduleMain);
