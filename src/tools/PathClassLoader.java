@@ -34,6 +34,7 @@ import utils.Bug;
 public final class PathClassLoader extends ClassLoader{
   static{ registerAsParallelCapable(); }
   public static final String codeKey= "fearlessCode.";
+  private static final ScopedValue<Boolean> starting= ScopedValue.newInstance();
   private final List<Path> jars;
   private PathClassLoader(List<Path> jars){ super(ClassLoader.getPlatformClassLoader()); this.jars= jars; }
   /// A path as an argument that pathOf(String) reads back as the same path. On Windows a name is 16 bit
@@ -76,12 +77,18 @@ public final class PathClassLoader extends ClassLoader{
     return Fs.of(() -> FileSystems.newFileSystem(jar, Map.of("releaseVersion", "runtime"))).getPath("/");
   }
   private Optional<Path> find(String name){ return jars.stream().map(j -> j.resolve(name)).filter(Files::isRegularFile).findFirst(); }
+  private static void reserve(int calls){ if (calls > 0){ reserve(calls - 1); } }
+  /// The JVM never initializes again a class whose initializer ran out of stack: a stack too short for a first use overflows in reserve, before the class exists.
+  @Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException{
+    if (!starting.isBound()){ reserve(2_000); }
+    var res= super.loadClass(name, resolve);
+    if (!name.startsWith("_")){ return res; }
+    return ScopedValue.where(starting, true).call(() -> Class.forName(name, true, this));
+  }
   @Override protected Class<?> findClass(String name) throws ClassNotFoundException{
     var file= find(name.replace('.', '/')+".class").orElseThrow(() -> new ClassNotFoundException(name));
     var bytes= Fs.of(() -> Files.readAllBytes(file));
-    var res= defineClass(name, bytes, 0, bytes.length);
-    if (find(name.replace('.', '/')+"$_Instance.class").isPresent()){ loadClass(name+"$_Instance"); }
-    return res;
+    return defineClass(name, bytes, 0, bytes.length);
   }
   @Override protected URL findResource(String name){ return find(name).map(PathClassLoader::url).orElse(null); }
   @Override protected Enumeration<URL> findResources(String name){
