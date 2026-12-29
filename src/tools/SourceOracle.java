@@ -24,7 +24,6 @@ public interface SourceOracle{
   static String root= "fear:/";
   interface Ref extends RefParent{
     byte[] loadBytes();
-    long lastModified();
     default String loadString(){
       var bytes= loadBytes();
       var input= ByteBuffer.wrap(bytes);
@@ -63,7 +62,6 @@ public interface SourceOracle{
   final class Builder{
     private record DebugRef(String fearPath, byte[] loadBytes, String loadString) implements Ref{
       DebugRef{ assert Require.nonNull(fearPath, loadBytes); }
-      @Override public long lastModified(){ return System.currentTimeMillis(); }
       @Override public String toString(){ return fearPath; }
     }
     private record Debug(List<Ref> allFiles) implements SourceOracle{
