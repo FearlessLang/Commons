@@ -82,7 +82,7 @@ public final class PathClassLoader extends ClassLoader{
   @Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException{
     if (!starting.isBound()){ reserve(2_000); }
     var res= super.loadClass(name, resolve);
-    if (!name.startsWith("_")){ return res; }
+    if (res.getClassLoader() != this){ return res; }
     return ScopedValue.where(starting, true).call(() -> Class.forName(name, true, this));
   }
   @Override protected Class<?> findClass(String name) throws ClassNotFoundException{
